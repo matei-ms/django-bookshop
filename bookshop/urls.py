@@ -18,10 +18,26 @@ from django.contrib import admin
 from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
+from django.contrib.sitemaps import GenericSitemap
+from django.contrib.sitemaps.views import sitemap
+from bookapp.models import Editie
+from bookapp.sitemaps import GenSitemap, VederiStaticeSitemap
+
+info_editii = {
+    'queryset': Editie.objects.all(),
+    'date_field': 'data_adaugarii',
+}
+
+sitemaps = {
+    'editii': GenericSitemap(info_editii, priority=0.8, changefreq='weekly'),
+    'genuri': GenSitemap,
+    'statice': VederiStaticeSitemap,
+}
 
 urlpatterns = [
     path('admin/', admin.site.urls),
     path("bookapp/", include("bookapp.urls")),
+    path('sitemap.xml', sitemap, {'sitemaps': sitemaps}, name='django.contrib.sitemaps.views.sitemap'),
 ]
 
 if settings.DEBUG:
