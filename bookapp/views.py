@@ -11,8 +11,11 @@ import json
 import os
 import re
 from django.conf import settings
-from .forms import ContactForm, EditieForm
+from .forms import ContactForm, EditieForm, calculeaza_pret_final
 from datetime import date
+import logging
+
+logger = logging.getLogger('bookapp')
 
 def index(request): # LAB 1
     return render(request, "bookapp/simplu.html", {
@@ -181,6 +184,8 @@ def produse(request):
     previous_items_per_page = request.session.get('items_per_page', 8)
     pagination_changed = False
     
+    logger.debug(f"produse: metoda={request.method}, pagina={nrPagina}, sort={sort}")
+    
     if request.method == "POST":
         form = FiltruProduse(request.POST)
     else:
@@ -237,9 +242,13 @@ def produse(request):
     except EmptyPage:
         obPagina = None
         mesajEroare = "Nu sunt produse la această pagină. :("
+        
+        logger.warning(f"produse: pagina {nrPagina} nu exista")
     except PageNotAnInteger:
         obPagina = None
         mesajEroare = "Parametrul trebuie să fie numeric. :("
+        
+        logger.error(f"produse: numarul paginii nu e numeric: {nrPagina!r}")
     
     return render(request, 'bookapp/produse.html', {
         'pagina': obPagina,
@@ -259,11 +268,13 @@ def produs_detaliu(request, isbn):
 def categorie(request, nume_gen):
     gen = get_object_or_404(Gen, nume=nume_gen)
     
-    nrPagina = request.GET.get("pagina")
+    nrPagina = request.GET.get("pagina", 1)
     sort = request.GET.get("sort")
     previous_items_per_page = request.session.get('items_per_page', 8)
 
     pagination_changed = False 
+    
+    logger.debug(f"categorie: gen='{gen.nume}', pagina={nrPagina}, sort={sort}")
     
     if request.method == "POST":
         form = FiltruProduse(request.POST)
@@ -271,6 +282,8 @@ def categorie(request, nume_gen):
             submitted_gen = form.cleaned_data.get('gen')
             if submitted_gen and submitted_gen != gen:
                 form.add_error('gen', f'Categoria nu poate fi modificată! Trebuie să fie "{gen.nume}".')
+                
+                logger.critical(f"categorie: incercare de modificare a categoriei '{gen.nume}' -> '{submitted_gen.nume}', ip={request.META.get('REMOTE_ADDR')}")
     else:
         form = FiltruProduse(initial={
             'items_pe_pagina': 8,
@@ -326,8 +339,11 @@ def categorie(request, nume_gen):
     except EmptyPage:
         obPagina = None
         mesajEroare = "Nu mai sunt produse în această categorie. :("
-    #except PageNotAnInteger:
-    #    obPagina = paginator.page(1)
+    except PageNotAnInteger:
+        obPagina = None
+        mesajEroare = "Parametrul trebuie să fie numeric. :("
+        
+        logger.error(f"categorie '{gen.nume}': numarul paginii nu e numeric: {nrPagina!r}")
     
     return render(request, 'bookapp/produse.html', { 
         'pagina': obPagina,
@@ -348,9 +364,11 @@ def contact(request):
             birth_date = data['data_nasterii']
             years = today.year - birth_date.year - ((today.month, today.day) < (birth_date.month, birth_date.day))
             months = today.month - birth_date.month
+            
             if months < 0:
                 months += 12
                 years -= 1
+                
             data['varsta'] = f"{years} ani și {months} luni"
             
             mesaj = data['mesaj']
@@ -362,6 +380,7 @@ def contact(request):
             
             urgent = False
             min_required = {'review': 4, 'cerere': 4, 'intrebare': 2, 'programare': 2}
+            
             if data['tip_mesaj'] in min_required and data['minim_zile_asteptare'] == min_required[data['tip_mesaj']]:
                 urgent = True
                 data['urgent'] = True
@@ -382,6 +401,8 @@ def contact(request):
             with open(filepath, 'w', encoding='utf-8') as f:
                 json.dump(data, f, ensure_ascii=False, indent=4, default=str)
             
+            logger.info(f"contact: mesaj salvat in {filename}")
+            
             return render(request, 'bookapp/contact_succes.html')
     else:
         form = ContactForm()
@@ -389,24 +410,38 @@ def contact(request):
     return render(request, 'bookapp/contact.html', {'form': form})
 
 def adauga_editie(request):
+    if not request.user.has_perm("bookapp.add_editie"):
+        return render_403(request, titlu="Interzis!", mesaj="Nu poți adăuga ediții!")
+
     if request.method == 'POST':
         form = EditieForm(request.POST)
+        
         if form.is_valid():
             editie = form.save(commit=False)
             pret_achizitie = form.cleaned_data['pret_achizitie']
             procent_adaos = form.cleaned_data['procent_adaos']
-            editie.pret = pret_achizitie * (1 + procent_adaos / 100)
+            editie.pret = calculeaza_pret_final(pret_achizitie, procent_adaos)
             
             editie.save()
+            
+            logger.info(f"adauga_editie: editie adaugata, ISBN={editie.isbn}, pret={editie.pret}")
             
             return redirect('produs_detaliu', isbn=editie.isbn)
     else:
         form = EditieForm()
 
-    return render(request, 'bookapp/adauga_editie.html', {'form': form})
+    return render(request, 'bookapp/adauga_editie.html', {
+        'form': form,
+        'mesaj': "Poți adăuga ediții!",
+        })
 
 def render_403(request, titlu='', mesaj=''):
     request.session['erori_403'] = request.session.get('erori_403', 0) + 1
+    
+    logger.warning(f"403 la {request.path}, utilizator={request.user}, accesari in sesiune={request.session['erori_403']}")
+
+    if request.session['erori_403'] > settings.N_MAX_403:
+        logger.critical(f"403 repetat: {request.user} a depasit N_MAX_403={settings.N_MAX_403}, ip={request.META.get('REMOTE_ADDR')}")
     
     context = {
         'titlu': titlu,

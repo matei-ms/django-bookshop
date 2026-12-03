@@ -12,6 +12,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 
 from pathlib import Path
 import os
+import logging
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -40,6 +41,7 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'django.contrib.postgres',
+    'django.contrib.sitemaps',
     'bookapp.apps.BookappConfig'
 ]
 
@@ -141,3 +143,90 @@ MIDDLEWARE = [
 ]
 
 N_MAX_403 = 5
+
+class FiltruNivel(logging.Filter):
+    def __init__(self, nivel):
+        super().__init__()
+        self.nivel = nivel
+
+    def filter(self, record):
+        return record.levelno == self.nivel
+    
+LOG_DIR = BASE_DIR / 'logs'
+LOG_DIR.mkdir(exist_ok=True)    
+    
+LOGGING = {
+    'version': 1,                        
+    'disable_existing_loggers': False,    
+    'formatters': {                     
+        'verbose': {
+            'format': '{levelname} {asctime} {module} {funcName} {lineno} {process} {message}',
+            'style': '{',
+        },
+        'simple': {
+            'format': '{levelname} {message}', 
+            'style': '{',
+        },
+    },
+    'filters': {
+        'doar_debug':    {'()': FiltruNivel, 'nivel': logging.DEBUG},
+        'doar_info':     {'()': FiltruNivel, 'nivel': logging.INFO},
+        'doar_warning':  {'()': FiltruNivel, 'nivel': logging.WARNING},
+        'doar_error':    {'()': FiltruNivel, 'nivel': logging.ERROR},
+        'doar_critical': {'()': FiltruNivel, 'nivel': logging.CRITICAL},
+    },
+    'handlers': { 
+        'console': {
+            'level': 'WARNING',
+            'class': 'logging.StreamHandler',
+            'formatter': 'simple',
+        },
+        'debug_file': {
+            'level': 'DEBUG',
+            'class': 'logging.FileHandler',
+            'filename': LOG_DIR / 'debug.log',
+            'formatter': 'verbose',
+            'filters': ['doar_debug'],
+            'encoding': 'utf-8',
+        },
+        'info_file': {
+            'level': 'INFO',
+            'class': 'logging.FileHandler',
+            'filename': LOG_DIR / 'info.log',
+            'formatter': 'verbose',
+            'filters': ['doar_info'],
+            'encoding': 'utf-8',
+        },
+        'warning_file': {
+            'level': 'WARNING',
+            'class': 'logging.FileHandler',
+            'filename': LOG_DIR / 'warning.log',
+            'formatter': 'verbose',
+            'filters': ['doar_warning'],
+            'encoding': 'utf-8',
+        },
+        'error_file': {
+            'level': 'ERROR',
+            'class': 'logging.FileHandler',
+            'filename': LOG_DIR / 'error.log',
+            'formatter': 'verbose',
+            'filters': ['doar_error'],
+            'encoding': 'utf-8',
+        },
+        'critical_file': {
+            'level': 'CRITICAL',
+            'class': 'logging.FileHandler',
+            'filename': LOG_DIR / 'critical.log',
+            'formatter': 'verbose',
+            'filters': ['doar_critical'],
+            'encoding': 'utf-8',
+        },
+    },
+    'loggers': {                  
+        'bookapp': {
+            'handlers': ['console', 'debug_file', 'info_file', 'warning_file', 'error_file', 'critical_file'],
+            'level': 'DEBUG',
+            'propagate': False,
+        },
+    },
+}

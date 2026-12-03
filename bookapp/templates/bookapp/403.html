@@ -6,10 +6,12 @@
 <h1>{% if titlu %}{{ titlu }}{% else %}Eroare 403{% endif %}</h1>
 
 {% if user.is_authenticated %}
-    <p>Salut {{ user.username }}</p>
+    <p>Salut {{ user.username }},</p>
 {% else %}
-    <p>Salut preastimate anonim</p>
+    <p>Salut preastimate anonim,</p>
 {% endif %}
+
+<p>Nu este permis accesul la resursa curentă...</p>
 
 {% if mesaj_personalizat %}
     <p>{{ mesaj_personalizat }}</p>
@@ -18,6 +20,6 @@
 <p>Ai ajuns pe o pagină de eroare 403 de {{ nr_accesari_403 }} ori în această sesiune.</p>
 
 {% if nr_accesari_403 > n_max_403 %}
-    <p style="color: red;">Atenție! Ai depășit numărul maxim de accesări permise ({{ n_max_403 }}) ale unei pagini interzise în această sesiune.</p>
+    <p style="color: red;">Atenție! Ai depășit numărul maxim de accesări permise ({{ n_max_403 }}) în această sesiune.</p>
 {% endif %}
 {% endblock %}

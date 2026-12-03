@@ -5,6 +5,7 @@ import re
 import json
 import os
 from django.conf import settings
+from decimal import Decimal, ROUND_HALF_UP
 
 def validate_adult(value):
     today = date.today()
@@ -83,6 +84,12 @@ def validate_pozitiv(value):
 def validate_maxim_doua_zecimale(value):
     if value is not None and value.as_tuple().exponent < -2:
         raise forms.ValidationError('Valoarea nu poate avea mai mult de două zecimale.')
+
+PRET_MAXIM = Decimal('999999.99')
+
+def calculeaza_pret_final(pret_achizitie, procent_adaos):
+    pret = pret_achizitie * (1 + procent_adaos / 100)
+    return pret.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
 class ContactForm(forms.Form):
     TIPURI_MESAJ = [
@@ -259,11 +266,15 @@ class FiltruProduse(forms.Form):
     
 class EditieForm(forms.ModelForm):
     pret_achizitie = forms.DecimalField(
-        max_digits=8,
-        decimal_places=2,
+        max_digits=8, 
         label='Preț de achiziție (RON)',
         help_text='Prețul la care ediția a fost achiziționată de la furnizor.',
         validators=[validate_pozitiv, validate_maxim_doua_zecimale],
+        error_messages={ 
+            'required': 'Prețul de achiziție este obligatoriu.',
+            'invalid': 'Introduceți un preț de achiziție valid (un număr).',
+            'max_digits': 'Prețul de achiziție nu poate avea mai mult de 8 cifre în total.',
+        },
     )
     procent_adaos = forms.DecimalField(
         max_digits=5,
@@ -271,6 +282,13 @@ class EditieForm(forms.ModelForm):
         label='Procent adaos comercial (%)',
         help_text='Cât la sută se adaugă peste prețul de achiziție pentru a obține prețul final de vânzare.',
         validators=[validate_pozitiv],
+        error_messages={ 
+            'required': 'Procentul de adaos este obligatoriu.',
+            'invalid': 'Introduceți un procent valid (un număr).',
+            'max_digits': 'Procentul de adaos poate avea cel mult 5 cifre în total.',
+            'max_decimal_places': 'Procentul de adaos nu poate avea mai mult de două zecimale.',
+            'max_whole_digits': 'Procentul de adaos nu poate avea mai mult de 3 cifre înainte de virgulă.',
+        },
     )
 
     class Meta:
@@ -280,16 +298,44 @@ class EditieForm(forms.ModelForm):
             'isbn': 'Cod ISBN (13 cifre)',
             'disponibilitate': 'Disponibil pentru vânzare',
         }
+        error_messages = {
+            'isbn': {
+                'required': 'ISBN-ul este obligatoriu.',
+                'max_length': 'ISBN-ul nu poate avea mai mult de 13 caractere.',
+            },
+            'carte': {
+                'required': 'Selectați o carte.',
+                'invalid_choice': 'Cartea selectată nu există.',
+            },
+            'editura': {
+                'required': 'Selectați o editură.',
+                'invalid_choice': 'Editura selectată nu există.',
+            },
+            'tip': {
+                'invalid_choice': 'Tipul selectat nu există.',
+            },
+        }
 
     def clean_isbn(self):
         isbn = self.cleaned_data.get('isbn')
         validate_isbn_format(isbn)
         return isbn
 
-    def clean(self):
+    def clean_procent_adaos(self):
+        procent = self.cleaned_data.get('procent_adaos')
+        if procent > 500:
+            raise forms.ValidationError('Adaosul comercial nu poate depăși 500 la sută.')
+        return procent
+
+    def clean(self): 
         cleaned_data = super().clean()
-        disponibilitate = cleaned_data.get('disponibilitate')
         pret_achizitie = cleaned_data.get('pret_achizitie')
-        if disponibilitate and pret_achizitie is None:
-            self.add_error('pret_achizitie', 'Pentru o ediție disponibilă la vânzare, prețul de achiziție este obligatoriu.')
+        procent_adaos = cleaned_data.get('procent_adaos')
+        if pret_achizitie is not None and procent_adaos is not None:
+            pret_final = calculeaza_pret_final(pret_achizitie, procent_adaos)
+            if pret_final > PRET_MAXIM:
+                raise forms.ValidationError(
+                    f'Prețul final ({pret_final} RON) depășește maximul de {PRET_MAXIM} RON. '
+                    'Reduceți prețul de achiziție sau procentul de adaos.'
+                )
         return cleaned_data

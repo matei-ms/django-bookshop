@@ -1,6 +1,7 @@
 from django.db import models
 from django.utils.timezone import now
 from django.contrib.postgres.fields import ArrayField
+from django.urls import reverse
 
 ''' ignoram acest model
 class AccessareLog(models.Model):
@@ -45,6 +46,9 @@ class Gen(models.Model):
     
     def __str__(self):
         return f"{self.nume} - {self.descriere}"
+    
+    def get_absolute_url(self):
+        return reverse('categorie', kwargs={'nume_gen': self.nume})
     
 class Carte(models.Model):
     class Meta:
@@ -161,6 +165,9 @@ class Editie(models.Model):
     def __str__(self):
         return f"{self.isbn} - disponibilitate: {'da' if self.disponibilitate else 'nu'}"
     
+    def get_absolute_url(self):
+        return reverse('produs_detaliu', kwargs={'isbn': self.isbn})
+
 class CarteAutor(models.Model):
     class Meta:
         verbose_name_plural = "Carti-Autori"
